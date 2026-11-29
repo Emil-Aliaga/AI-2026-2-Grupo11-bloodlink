@@ -5,7 +5,8 @@ from typing import Dict, List, Optional
 import pandas as pd
 
 from agents import DEFAULT_WEIGHTS
-from simulation import generate_scenario, simulate_strategy
+from simulation import simulate_strategy
+from scenarios import build_scenario
 
 
 STRATEGY_LABEL = {
@@ -42,13 +43,15 @@ def run_experiment(
     n_requests: int = 30,
     p1_ratio: float = 0.30,
     weights: Optional[Dict[str, float]] = None,
+    profile: str = "normal",
 ):
     rows: List[dict] = []
     for i in range(n_runs):
-        scenario = generate_scenario(
+        scenario = build_scenario(
             seed=base_seed + i,
             n_requests=n_requests,
             p1_ratio=p1_ratio,
+            profile=profile,
         )
         for strategy in ["fifo", "goal", "utility"]:
             metrics, _ = simulate_strategy(scenario, strategy, weights or DEFAULT_WEIGHTS)
