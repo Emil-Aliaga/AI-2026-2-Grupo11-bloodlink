@@ -1,0 +1,49 @@
+name: Validación automática de BLOODLINK IA
+
+on:
+  push:
+    branches:
+      - feature/visualizacion-kmeans-pca
+      - main
+  pull_request:
+    branches:
+      - main
+      - feature/escenarios-criticos
+      - feature/aprendizaje-profundo-kmeans
+      - feature/agente-mlp-experimental
+
+jobs:
+  verificar-proyecto:
+    name: Comprobar sintaxis y simulaciones
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Obtener código
+        uses: actions/checkout@v4
+
+      - name: Preparar Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Verificar sintaxis
+        run: python -m compileall -q .
+
+      - name: Probar funcionamiento inicial
+        run: python tests_smoke.py
+
+      - name: Probar escenarios críticos
+        run: python tests_scenarios.py
+
+      - name: Probar Deep Learning y K-Means
+        run: python tests_learning.py
+
+      - name: Probar agente asistido por MLP
+        run: python tests_ml_dispatch.py
