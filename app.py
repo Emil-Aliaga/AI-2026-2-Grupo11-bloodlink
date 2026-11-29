@@ -80,6 +80,71 @@ def draw_map():
     return fig
 
 
+def draw_kmeans_pca(clustering: dict, current_hospitals=None):
+    """Visualiza K-Means en dos dimensiones; el entrenamiento usa cinco."""
+    fig, ax = plt.subplots(figsize=(9.5, 5.5), dpi=110)
+    palette = plt.get_cmap("tab10")
+    reference = clustering["assigned"]
+    centers = clustering["centroids_pca"]
+
+    if current_hospitals is None:
+        for group in sorted(reference["Grupo"].unique()):
+            points = reference[reference["Grupo"] == group]
+            ax.scatter(
+                points["PCA_1"], points["PCA_2"],
+                color=palette(int(group) - 1), s=30, alpha=0.55,
+                label=f"Grupo {group} ({len(points)} perfiles)",
+            )
+    else:
+        ax.scatter(
+            reference["PCA_1"], reference["PCA_2"],
+            color="#94a3b8", s=20, alpha=0.15,
+            label="800 perfiles de referencia" if len(reference) == 800
+            else f"{len(reference)} perfiles de referencia",
+        )
+        for group in sorted(current_hospitals["Grupo"].unique()):
+            points = current_hospitals[current_hospitals["Grupo"] == group]
+            ax.scatter(
+                points["PCA_1"], points["PCA_2"],
+                color=palette(int(group) - 1), s=270, marker="*",
+                edgecolors="#111827", linewidths=0.7,
+                label=f"Hospitales actuales · Grupo {group}",
+                zorder=5,
+            )
+            for point in points.itertuples():
+                ax.annotate(
+                    point.hospital, (point.PCA_1, point.PCA_2),
+                    xytext=(7, 8), textcoords="offset points",
+                    fontsize=10, weight="bold", zorder=6,
+                )
+
+    for center in centers.itertuples():
+        ax.scatter(
+            center.PCA_1, center.PCA_2,
+            marker="X", s=210, color=palette(int(center.Grupo) - 1),
+            edgecolors="#111827", linewidths=1.2, zorder=7,
+        )
+        ax.annotate(
+            f"C{center.Grupo}", (center.PCA_1, center.PCA_2),
+            xytext=(7, -15), textcoords="offset points",
+            fontsize=9, weight="bold",
+        )
+
+    explained = clustering["pca_variance"]
+    ax.set_xlabel(f"Componente principal 1 ({explained[0]:.1%} de variación)")
+    ax.set_ylabel(f"Componente principal 2 ({explained[1]:.1%} de variación)")
+    ax.set_title(
+        "Los cinco hospitales en los grupos de K-Means" if current_hospitals is not None
+        else "Todos los perfiles simulados y sus centroides",
+        fontsize=12, weight="bold",
+    )
+    ax.grid(alpha=0.16)
+    ax.margins(0.14)
+    ax.legend(loc="best", fontsize=8, framealpha=0.9)
+    fig.tight_layout()
+    return fig
+
+
 def outcome_for_request(df: pd.DataFrame, request_id: str, label: str) -> dict:
     row = df[df["request_id"] == request_id]
     if row.empty:
@@ -453,26 +518,39 @@ with tab4:
         a.metric("Perfiles de hospital analizados", trained["n_hospitales"])
         b.metric("K con mejor Silhouette", clustering["k"])
         st.dataframe(clustering["evaluation"], use_container_width=True, hide_index=True)
+        st.bar_chart(clustering["evaluation"].set_index("K")[["Silhouette"]])
         st.markdown("**Centros descriptivos de los grupos (promedios)**")
         st.dataframe(clustering["summary"], use_container_width=True, hide_index=True)
+
+        st.markdown("**Mapa de los grupos: todos los perfiles y sus centroides**")
+        fig_all = draw_kmeans_pca(clustering)
+        st.pyplot(fig_all, clear_figure=True, use_container_width=True)
+        plt.close(fig_all)
+        st.caption(
+            "Cada punto representa un perfil de hospital simulado, coloreado por "
+            "su grupo. Las X representan los centroides. K-Means utiliza cinco "
+            "características estandarizadas; PCA solo proyecta los resultados a "
+            "dos dimensiones para visualizarlos. "
+            "Los grupos pueden superponerse: el Silhouette actual mide su separación."
+        )
 
         current_hospitals = cluster_current_hospitals(scenario, profile, clustering)
         st.markdown("**Grupos de los cinco hospitales del escenario seleccionado**")
         st.dataframe(
-            current_hospitals.drop(columns=["semilla", "perfil"]),
+            current_hospitals.drop(
+                columns=["semilla", "perfil", "PCA_1", "PCA_2"]
+            ),
             use_container_width=True,
             hide_index=True,
         )
-        chart_data = current_hospitals.copy()
-        chart_data["Grupo"] = chart_data["Grupo"].astype(str)
-        st.scatter_chart(
-            chart_data, x="distancia_banco_km", y="unidades_pedidas",
-            color="Grupo", use_container_width=True,
-        )
+        fig_current = draw_kmeans_pca(clustering, current_hospitals)
+        st.pyplot(fig_current, clear_figure=True, use_container_width=True)
+        plt.close(fig_current)
         st.caption(
-            "Los grupos representan patrones de hospitales de escenarios simulados, "
-            "no hospitales reales. Se calculan de forma retrospectiva; no usan "
-            "solicitudes futuras para decidir despachos."
+            "Las estrellas representan H1–H5; los puntos grises son perfiles "
+            "de referencia y las X, centroides. Los grupos solo resumen "
+            "características logísticas de escenarios sintéticos. Se calculan "
+            "retrospectivamente y NO determinan despachos ni prioridades clínicas."
         )
 
         st.divider()
