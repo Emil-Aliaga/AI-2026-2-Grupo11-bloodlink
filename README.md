@@ -31,6 +31,15 @@ Resultados de referencia: semillas 2026–2055, 30 solicitudes por escenario y 3
 - **Uso:** nueva pestaña «4 · Aprendizaje automático» → «Entrenar y evaluar modelos».
 - **Límite:** las técnicas son exploratorias, no alteran los agentes del Avance 1, no usan datos clínicos y no prueban mejoras logísticas reales. Pruebas: `python tests_learning.py`.
 
+## Extensión experimental: despacho asistido por MLP
+Tras entrenar la MLP en la pestaña 4, aparece el apartado **«¿Mejora la logística si el agente utiliza la MLP?»**. Se compara un cuarto algoritmo contra FIFO, Objetivos y Utilidad en **30 escenarios nuevos**, por defecto semillas 8000–8029; las 40 semillas usadas para entrenar/validar la MLP son 5000–5039. Cada estrategia recibe las mismas solicitudes y el mismo stock.
+
+La cuarta estrategia respeta las prioridades P1/P2/P3 asignadas por los hospitales y, dentro de cada prioridad, atiende primero la solicitud **disponible y factible** con mayor puntuación de riesgo de retraso estimada por la MLP. No ve solicitudes futuras, y el banco seleccionado es el factible más cercano. El resultado se compara mediante **% P1 a tiempo**, cobertura, desperdicio y distancia; un resultado negativo frente a Objetivos significa que el nuevo agente rindió peor.
+
+**Advertencia metodológica:** la MLP se entrena para predecir resultados de FIFO, no el efecto causal de modificar la política. La mejora logística no está garantizada. Los datos son sintéticos, la compatibilidad por tipo está simplificada y la solución **no es adecuada para decisiones reales de salud**.
+
+**Prueba adicional:** `python tests_ml_dispatch.py`. Este módulo todavía es experimental y no altera los agentes originales.
+
 ## Ejecución, IA y roles
 **Local:** `pip install -r requirements.txt` → `streamlit run app.py`  
 **Tecnología:** Python + Streamlit + pandas + matplotlib.
