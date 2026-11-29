@@ -1,36 +1,28 @@
-# BLOODLINK + IA | Equipo 11
+# BLOODLINK IA — Equipo 11 · Agentes Inteligentes 2026-2
 
-**Demo pública:** https://ai-2026-2-grupo11-bloodlinkia-dzlswkgqeeww5bzyaiaj7x.streamlit.app/
+**Problema y usuarios.** Bancos de sangre y áreas logísticas de hospitales peruanos deben coordinar inventario limitado y perecible con solicitudes de distinta prioridad y plazo. BLOODLINK es un **simulador académico con datos sintéticos**; no valida compatibilidad transfusional ni decide prioridades clínicas.
 
-## Problema real
-En el Perú, bancos de sangre y hospitales deben coordinar un recurso limitado y perecible para atender emergencias, cirugías, tratamientos oncológicos y otras necesidades transfusionales. El Minsa informó que en 2024 se recolectaron **481 232 unidades de sangre** y que solo **20 %** provinieron de donación voluntaria. BLOODLINK IA simula la distribución de stock limitado entre hospitales con solicitudes de distinta prioridad y plazo.
+**Demo:** https://ai-2026-2-grupo11-bloodlinkia-dzlswkgqeeww5bzyaiaj7x.streamlit.app/ · **Repositorio:** https://github.com/Emil-Aliaga/AI-2026-2-Grupo11-bloodlink
 
-El problema lo enfrentan los **equipos de bancos de sangre, servicios de hemoterapia y responsables logísticos hospitalarios**. Las prioridades **P1/P2/P3** son datos sintéticos ya asignados por el hospital; BLOODLINK no realiza diagnóstico ni triage clínico.
+**Parte 1 — Tres estrategias.** FIFO (base: primera solicitud disponible); Objetivos (prioridad y plazo); Utilidad (prioridad, urgencia, vencimiento, distancia y stock). Inventario asignado por FEFO; cada estrategia recibe el mismo escenario.
 
-## Parte 1
-- **FIFO (modo base):** atiende por orden de llegada.
-- **Agente basado en objetivos:** prioriza P1 y luego el plazo más próximo.
-- **Agente basado en utilidad:** evalúa prioridad, urgencia, vencimiento, distancia e impacto sobre stock.
+**Parte 2 — Dos técnicas del bloque.** **MLP (64–32 neuronas)** para estimar riesgo de no atender a tiempo bajo FIFO, comparada con árbol de decisión; y **K-Means** para agrupar perfiles logísticos de hospitales, con selección de K por Silhouette y visualización PCA. Además, un agente experimental usa la puntuación MLP para ordenar solicitudes **dentro de la misma prioridad**.
 
-Las tres estrategias reciben el mismo escenario, usan stock por **FEFO** y no utilizan lotes vencidos.
+**Resultados de referencia (30 corridas, semillas 8000–8029; % P1 a tiempo = métrica principal):**
 
-**Métrica principal:** % de solicitudes P1 atendidas dentro del plazo.  
-**Métricas secundarias:** solicitudes atendidas, tiempo medio de entrega, desperdicio, distancia y tiempo de cómputo.
+| Estrategia | P1 a tiempo | Desperdicio promedio | CPU promedio | Corridas |
+|---|---:|---:|---:|---:|
+| FIFO | 23.75 % | 24.20 u. | 0.47 ms | 30 |
+| Objetivos | 59.71 % | 24.17 u. | 0.51 ms | 30 |
+| Utilidad | 61.91 % | **19.10 u.** | 2.94 ms | 30 |
+| Agente + MLP | **62.18 %** | 24.13 u. | 1.20 ms | 30 |
 
-| Técnica | P1 a tiempo | Atendidas | Desperdicio | CPU prom. | Corridas |
-|---|---:|---:|---:|---:|---:|
-| FIFO (base) | 31.49% | 78.56% | 23.63 u. | 0.44 ms | 30 |
-| Objetivos | **71.59%** | 78.22% | 23.67 u. | 0.42 ms | 30 |
-| Utilidad | 68.67% | **80.33%** | **18.77 u.** | 1.70 ms | 30 |
+**Validación del bloque 2:** MLP: 8 400 registros sintéticos, 52 semillas de entrenamiento y 18 de prueba; F1 **0.800** y AUC **0.882**. K-Means: 1 400 perfiles; **K=3**, Silhouette **0.252**. El resultado MLP supera a Utilidad solo **0.27 puntos porcentuales** en esta muestra: no se ha demostrado superioridad estadística ni validez clínica.
 
-Resultados de referencia: semillas 2026–2055, 30 solicitudes por escenario y 30 % de P1.
+**Cómo ejecutarlo:** `python -m pip install -r requirements.txt`; `python -m streamlit run app.py`. Pruebas: `python tests_smoke.py`, `python tests_scenarios.py`, `python tests_learning.py`, `python tests_ml_dispatch.py`. En la pestaña 4, entrenar y luego comparar cuatro estrategias. Las métricas pueden variar con las semillas y parámetros.
 
-## Ejecución, IA y roles
-**Local:** `pip install -r requirements.txt` → `streamlit run app.py`  
-**Tecnología:** Python + Streamlit + pandas + matplotlib.
+**Uso de IA generativa:** ChatGPT ayudó a generar/refinar código de simulación, escenarios, MLP, K-Means, interfaz, documentación y pruebas; el equipo debe revisar, reproducir y poder explicar las decisiones implementadas. **Funciones clave:** `simulate_strategy` en `simulation.py`; `train_delay_models` y `train_hospital_clusters` en `learning.py`; `run_dispatch_evaluation` en `ml_dispatch.py`.
 
-**IA generativa:** se utilizó como apoyo para estructurar código, documentación y pruebas. El equipo revisó y modificó la simulación, FEFO, control de vencimiento, agentes, métricas y comparación experimental.
+**Roles declarados:** Jhonn Eusebio — simulación y FEFO; Emil Aliaga — métricas y agentes; Gianpiere Maqui — experimentación. **Antes de entregar:** comprobar commits propios verificables de cada integrante (historial de GitHub).
 
-**Roles:** Jhonn Eusebio — simulación y stock/FEFO · Emil Aliaga — Métricas y agentes · Gianpiere Maqui — agentes y experimentación.
-
-**Fuentes:** [Minsa — donación de sangre en el Perú](https://www.gob.pe/institucion/minsa/noticias/1156362-tu-gesto-puede-hacer-la-diferencia-solo-el-1-36-de-la-poblacion-en-el-peru-ha-donado-sangre) · [Minsa — campaña para hospitales de Lima y Callao](https://www.gob.pe/institucion/minsa/noticias/1346703-minsa-recauda-218-unidades-de-sangre-para-654-pacientes-en-campana-conjunta-con-la-atu).
+**Fuentes del contexto:** [Minsa — donación](https://www.gob.pe/institucion/minsa/noticias/1156362-tu-gesto-puede-hacer-la-diferencia-solo-el-1-36-de-la-poblacion-en-el-peru-ha-donado-sangre).

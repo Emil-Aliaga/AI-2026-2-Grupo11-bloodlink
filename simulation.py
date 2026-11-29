@@ -264,8 +264,12 @@ def simulate_strategy(
     source_scenario: Scenario,
     strategy: str,
     weights: Optional[Dict[str, float]] = None,
+    risk_scores: Optional[Dict[str, float]] = None,
 ) -> Tuple[Dict[str, float], pd.DataFrame]:
-    """Simula FIFO, agente de objetivos o agente de utilidad sobre una copia del escenario."""
+    """Simula los agentes sobre una copia idéntica del escenario.
+
+    risk_scores: predicciones externas por solicitud, solo para la política ML.
+    """
     scenario = copy.deepcopy(source_scenario)
     weights = weights or {
         "priority": 0.45,
@@ -276,6 +280,11 @@ def simulate_strategy(
     }
 
     started = time.perf_counter()
+    if strategy == "ml":
+        if risk_scores is None or set(risk_scores) != {r.request_id for r in scenario.requests}:
+            raise ValueError("ML requiere una predicción para cada solicitud del escenario")
+        if any(not 0.0 <= float(value) <= 1.0 for value in risk_scores.values()):
+            raise ValueError("Las puntuaciones ML deben estar entre 0 y 1")
     pending = list(scenario.requests)
     deliveries: List[Dict[str, object]] = []
     current_time_h = min((r.request_time_h for r in pending), default=0.0)
@@ -308,6 +317,33 @@ def simulate_strategy(
             )
             option = choose_common_bank(scenario, req, current_time_h)
             reason = "Mayor prioridad; luego menor vencimiento de plazo"
+        elif strategy == "ml":
+            # Solo se consideran solicitudes que YA llegaron y bancos con stock vigente.
+            # P1/P2/P3 son prioridades externas del simulador, no triage clínico.
+            options = []
+            for candidate in available:
+                candidate_bank = choose_common_bank(scenario, candidate, current_time_h)
+                if candidate_bank is None:
+                    continue
+                options.append((
+                    {"P1": 0, "P2": 1, "P3": 2}[candidate.priority],
+                    -float(risk_scores[candidate.request_id]),
+                    candidate.request_time_h + candidate.deadline_h,
+                    candidate.request_time_h,
+                    candidate.request_id,
+                    candidate_bank,
+                    candidate,
+                ))
+            if options:
+                selected = min(options, key=lambda item: item[:5])
+                req = selected[6]
+                option = selected[5]
+                score = float(risk_scores[req.request_id])
+                reason = "Prioridad asignada por el hospital; después, mayor riesgo MLP bajo FIFO"
+            else:
+                req = min(available, key=lambda r: (r.request_time_h, r.request_id))
+                score = float(risk_scores[req.request_id])
+                reason = "Sin stock vigente factible; predicción MLP disponible"
         elif strategy == "utility":
             best = None
             for candidate in available:
@@ -361,6 +397,7 @@ def simulate_strategy(
                     "delivery_h": None,
                     "on_time": False,
                     "utility": None,
+                    "ml_risk_score": round(score, 4) if strategy == "ml" and score is not None else None,
                     "decision_reason": reason,
                     "batches": "",
                 }
@@ -402,7 +439,8 @@ def simulate_strategy(
             "distance_km": round(distance, 2) if status == "ATENDIDA" else None,
             "delivery_h": round(delivery_h, 2) if status == "ATENDIDA" else None,
             "on_time": bool(on_time),
-            "utility": round(score, 4) if score is not None else None,
+            "utility": round(score, 4) if strategy == "utility" and score is not None else None,
+            "ml_risk_score": round(score, 4) if strategy == "ml" and score is not None else None,
             "decision_reason": reason,
             "batches": ", ".join(f"{b}:{u}" for b, u, _ in used_batches),
         }
