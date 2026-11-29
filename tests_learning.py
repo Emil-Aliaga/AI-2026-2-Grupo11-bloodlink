@@ -28,6 +28,20 @@ def main():
     assert cluster_model["k"] in (2, 3, 4, 5)
     assert len(cluster_model["evaluation"]) == 4
     assert cluster_model["summary"]["Perfiles"].sum() == len(hospitals)
+    assert len(cluster_model["assigned"]) == len(hospitals)
+    assert {"PCA_1", "PCA_2"}.issubset(cluster_model["assigned"].columns)
+    assert len(cluster_model["centroids_pca"]) == cluster_model["k"]
+    assert cluster_model["pca_variance"].shape == (2,)
+    assert 0.0 < sum(cluster_model["pca_variance"]) <= 1.0
+    assert cluster_model["assigned"][["PCA_1", "PCA_2"]].notna().all().all()
+    assert cluster_model["centroids_pca"][["PCA_1", "PCA_2"]].notna().all().all()
+
+    # El PCA de los centroides debe coincidir con el centro de sus puntos proyectados.
+    for center in cluster_model["centroids_pca"].itertuples():
+        members = cluster_model["assigned"].query("Grupo == @center.Grupo")
+        assert len(members) > 0
+        assert abs(members["PCA_1"].mean() - center.PCA_1) < 1e-7
+        assert abs(members["PCA_2"].mean() - center.PCA_2) < 1e-7
 
     mlp = classification["models"]["MLP profunda (64-32 neuronas)"]
     for profile in ("normal", "p1_surge", "o_negative_shortage", "bank_outage"):
@@ -40,6 +54,8 @@ def main():
         groups = cluster_current_hospitals(scenario, profile, cluster_model)
         assert len(groups) == 5
         assert groups["Grupo"].between(1, cluster_model["k"]).all()
+        assert groups[["PCA_1", "PCA_2"]].notna().all().all()
+        assert len(groups[["PCA_1", "PCA_2"]]) == 5
 
     print("OK: MLP y K-Means probados con semillas independientes y cuatro escenarios")
 
