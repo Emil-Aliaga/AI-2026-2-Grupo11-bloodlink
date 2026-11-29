@@ -11,6 +11,7 @@ from typing import Dict, Iterable
 import numpy as np
 import pandas as pd
 from sklearn.cluster import KMeans
+from sklearn.decomposition import PCA
 from sklearn.compose import ColumnTransformer
 from sklearn.metrics import (
     accuracy_score,
@@ -216,7 +217,20 @@ def train_hospital_clusters(hospital_data: pd.DataFrame) -> Dict[str, object]:
     best_k = int(evaluation.loc[evaluation["Silhouette"].idxmax(), "K"])
     group = models[best_k]
     assigned = hospital_data.copy()
-    assigned["Grupo"] = group.predict(x) + 1
+    assigned["Grupo"] = group.labels_ + 1
+
+    # K-Means se ajusta sobre cinco dimensiones estandarizadas. PCA únicamente
+    # proyecta el resultado a dos dimensiones para poder visualizarlo.
+    pca = PCA(n_components=2, svd_solver="full")
+    projected = pca.fit_transform(x)
+    assigned["PCA_1"] = projected[:, 0]
+    assigned["PCA_2"] = projected[:, 1]
+    center_xy = pca.transform(group.cluster_centers_)
+    centroids = pd.DataFrame({
+        "Grupo": np.arange(1, best_k + 1),
+        "PCA_1": center_xy[:, 0],
+        "PCA_2": center_xy[:, 1],
+    })
     summary = assigned.groupby("Grupo", as_index=False)[CLUSTER_FEATURES].mean()
     summary["Perfiles"] = assigned.groupby("Grupo").size().values
     return {
@@ -224,6 +238,9 @@ def train_hospital_clusters(hospital_data: pd.DataFrame) -> Dict[str, object]:
         "k": best_k,
         "model": group,
         "scaler": scaler,
+        "pca": pca,
+        "pca_variance": pca.explained_variance_ratio_,
+        "centroids_pca": centroids,
         "summary": summary.round(2),
         "assigned": assigned,
     }
@@ -233,4 +250,8 @@ def cluster_current_hospitals(scenario, profile: str, trained: Dict[str, object]
     current = hospital_profile_rows(scenario, profile)
     scaled = trained["scaler"].transform(current[CLUSTER_FEATURES])
     current["Grupo"] = trained["model"].predict(scaled) + 1
+    if "pca" in trained:
+        points = trained["pca"].transform(scaled)
+        current["PCA_1"] = points[:, 0]
+        current["PCA_2"] = points[:, 1]
     return current
