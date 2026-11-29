@@ -38,7 +38,7 @@ def main():
 
     # El PCA de los centroides debe coincidir con el centro de sus puntos proyectados.
     for center in cluster_model["centroids_pca"].itertuples():
-        members = cluster_model["assigned"].query("Grupo == @center.Grupo")
+        members = cluster_model["assigned"][cluster_model["assigned"]["Grupo"] == center.Grupo]
         assert len(members) > 0
         assert abs(members["PCA_1"].mean() - center.PCA_1) < 1e-7
         assert abs(members["PCA_2"].mean() - center.PCA_2) < 1e-7
