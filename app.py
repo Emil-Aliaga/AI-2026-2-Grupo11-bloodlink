@@ -5,7 +5,8 @@ import pandas as pd
 import streamlit as st
 
 from experiments import compare_one_scenario, run_experiment
-from simulation import generate_scenario, request_table, scenario_stock_table
+from simulation import request_table, scenario_stock_table
+from scenarios import SCENARIOS, build_scenario
 
 st.set_page_config(page_title="Bloodlink + IA", page_icon="🩸", layout="wide")
 
@@ -23,6 +24,12 @@ plazo, distancia y vencimiento.
 
 with st.sidebar:
     st.header("Escenario")
+    profile = st.selectbox(
+        "Condición logística",
+        options=list(SCENARIOS),
+        format_func=lambda name: SCENARIOS[name]["name"],
+    )
+    st.caption(SCENARIOS[profile]["description"])
     seed = st.number_input("Semilla", min_value=1, max_value=999999, value=2026, step=1)
     n_requests = st.slider("Solicitudes", 12, 60, 30, 1)
     p1_ratio = st.slider("Proporción P1", 0.10, 0.70, 0.30, 0.05)
@@ -42,10 +49,11 @@ with st.sidebar:
         "stock": w_stock,
     }
 
-scenario = generate_scenario(
+scenario = build_scenario(
     seed=int(seed),
     n_requests=n_requests,
     p1_ratio=p1_ratio,
+    profile=profile,
 )
 comparison, details = compare_one_scenario(scenario, weights)
 
@@ -102,6 +110,10 @@ tab1, tab2, tab3 = st.tabs(
 )
 
 with tab1:
+    if profile != "normal":
+        st.info(f"Escenario seleccionado: **{SCENARIOS[profile]['name']}**. {SCENARIOS[profile]['description']}")
+    if profile == "p1_surge":
+        st.caption(f"Probabilidad P1 efectiva: {max(float(p1_ratio), 0.65):.0%}. El porcentaje observado puede variar según la semilla.")
     m1, m2, m3, m4 = st.columns(4)
     m1.metric("Bancos", len(scenario.banks))
     m2.metric("Hospitales", len(scenario.hospitals))
@@ -157,6 +169,23 @@ with tab2:
         }
     )
     st.dataframe(show, use_container_width=True, hide_index=True)
+
+    if profile != "normal":
+        original = build_scenario(
+            seed=int(seed), n_requests=n_requests, p1_ratio=p1_ratio, profile="normal"
+        )
+        normal_comp, _ = compare_one_scenario(original, weights)
+        original_metric = normal_comp[["Técnica", "p1_on_time_rate"]].rename(
+            columns={"p1_on_time_rate": "Normal (%)"}
+        )
+        critical_metric = comparison[["Técnica", "p1_on_time_rate"]].rename(
+            columns={"p1_on_time_rate": "Crítico (%)"}
+        )
+        impact = original_metric.merge(critical_metric, on="Técnica")
+        impact["Cambio (pp)"] = (impact["Crítico (%)"] - impact["Normal (%)"]).round(2)
+        st.subheader("Impacto frente a operación normal")
+        st.dataframe(impact, use_container_width=True, hide_index=True)
+        st.caption("Comparación hipotética con la misma semilla. En alta demanda P1 también cambia la composición de solicitudes.")
 
     winner_idx = comparison["p1_on_time_rate"].idxmax()
     winner = comparison.loc[winner_idx, "Técnica"]
@@ -300,6 +329,7 @@ with tab3:
                 n_requests=n_requests,
                 p1_ratio=p1_ratio,
                 weights=weights,
+                profile=profile,
             )
 
         show_summary = summary.rename(
