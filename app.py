@@ -5,6 +5,10 @@ import pandas as pd
 import streamlit as st
 
 from experiments import compare_one_scenario, run_experiment
+from learning import (
+    FEATURES, generate_dataset, train_delay_models, train_hospital_clusters,
+    request_feature_rows, cluster_current_hospitals,
+)
 from simulation import request_table, scenario_stock_table
 from scenarios import SCENARIOS, build_scenario
 
@@ -105,8 +109,8 @@ col2.metric("Técnica 1", "Objetivos")
 col3.metric("Técnica 2", "Utilidad")
 st.caption("Métrica principal: % de solicitudes P1 atendidas dentro del plazo.")
 
-tab1, tab2, tab3 = st.tabs(
-    ["1 · Escenario", "2 · Comparar", "3 · Experimento"]
+tab1, tab2, tab3, tab4 = st.tabs(
+    ["1 · Escenario", "2 · Comparar", "3 · Experimento", "4 · Aprendizaje automático"]
 )
 
 with tab1:
@@ -364,4 +368,108 @@ with tab3:
             raw.to_csv(index=False).encode("utf-8"),
             "bloodlink_experimento.csv",
             "text/csv",
+        )
+
+
+with tab4:
+    st.subheader("Aprendizaje profundo (MLP) y K-Means")
+    st.caption(
+        "Extensión académica del Bloque 2: entrenamiento con simulaciones sintéticas. "
+        "Estos modelos NO modifican FIFO, Objetivos ni Utilidad."
+    )
+    st.markdown(
+        "**MLP:** predice el riesgo de que FIFO no atienda a tiempo una solicitud; "
+        "se compara contra un árbol de decisión como referencia. "
+        "**K-Means:** agrupa perfiles logísticos simulados de hospitales."
+    )
+    seed_count = st.slider(
+        "Semillas independientes para generar datos", 20, 80, 40, step=10, key="ml_seed_count"
+    )
+    st.caption(
+        "Se generan cuatro condiciones por semilla y 30 solicitudes por condición. "
+        "La evaluación de la MLP separa entrenamiento y prueba por semilla, no por fila."
+    )
+
+    if st.button("Entrenar y evaluar modelos", type="primary", key="ml_train_button"):
+        with st.spinner("Generando datos sintéticos, entrenando MLP y agrupando hospitales..."):
+            try:
+                ml_rows, hospital_rows = generate_dataset(n_seeds=int(seed_count))
+                classification = train_delay_models(ml_rows)
+                clustering = train_hospital_clusters(hospital_rows)
+                st.session_state["aprendizaje_resultados"] = {
+                    "clasificacion": classification,
+                    "clustering": clustering,
+                    "n_registros": len(ml_rows),
+                    "n_hospitales": len(hospital_rows),
+                    "semillas": int(seed_count),
+                }
+            except Exception as exc:
+                st.error(f"No se pudo completar la evaluación: {exc}")
+
+    if "aprendizaje_resultados" not in st.session_state:
+        st.info("Pulsa 'Entrenar y evaluar modelos' para ver las métricas y las agrupaciones.")
+    else:
+        trained = st.session_state["aprendizaje_resultados"]
+        classification = trained["clasificacion"]
+        clustering = trained["clustering"]
+
+        st.divider()
+        st.subheader("1. Red neuronal multicapa (Deep Learning)")
+        a, b, c = st.columns(3)
+        a.metric("Registros sintéticos", f"{trained['n_registros']:,}")
+        b.metric("Semillas de entrenamiento", classification["train_seeds"])
+        c.metric("Semillas de prueba", classification["test_seeds"])
+        st.dataframe(classification["metrics"], use_container_width=True, hide_index=True)
+        st.caption(
+            "La clase positiva es 'riesgo de no ser atendida a tiempo por FIFO' "
+            "(incluye solicitudes no atendidas). Los indicadores proceden solo de "
+            "semillas de prueba no utilizadas para entrenar."
+        )
+
+        st.markdown("**Matriz de confusión — MLP (conjunto de prueba)**")
+        st.dataframe(classification["confusion"], use_container_width=True)
+
+        current_requests = request_feature_rows(scenario, profile)
+        selected_request = st.selectbox(
+            "Explorar riesgo de una solicitud actual",
+            current_requests["solicitud"].tolist(),
+            key="ml_request",
+        )
+        selected_features = current_requests.loc[
+            current_requests["solicitud"] == selected_request, FEATURES
+        ]
+        mlp = classification["models"]["MLP profunda (64-32 neuronas)"]
+        score = float(mlp.predict_proba(selected_features)[0, 1])
+        st.metric("Puntuación de riesgo estimada bajo FIFO", f"{score:.1%}")
+        st.caption(
+            "Salida NO calibrada de un modelo sintético. No es probabilidad clínica "
+            "ni garantía de retraso; en condiciones reales se requerirían datos y validación externa."
+        )
+
+        st.divider()
+        st.subheader("2. Agrupación logística con K-Means")
+        a, b = st.columns(2)
+        a.metric("Perfiles de hospital analizados", trained["n_hospitales"])
+        b.metric("K con mejor Silhouette", clustering["k"])
+        st.dataframe(clustering["evaluation"], use_container_width=True, hide_index=True)
+        st.markdown("**Centros descriptivos de los grupos (promedios)**")
+        st.dataframe(clustering["summary"], use_container_width=True, hide_index=True)
+
+        current_hospitals = cluster_current_hospitals(scenario, profile, clustering)
+        st.markdown("**Grupos de los cinco hospitales del escenario seleccionado**")
+        st.dataframe(
+            current_hospitals.drop(columns=["semilla", "perfil"]),
+            use_container_width=True,
+            hide_index=True,
+        )
+        chart_data = current_hospitals.copy()
+        chart_data["Grupo"] = chart_data["Grupo"].astype(str)
+        st.scatter_chart(
+            chart_data, x="distancia_banco_km", y="unidades_pedidas",
+            color="Grupo", use_container_width=True,
+        )
+        st.caption(
+            "Los grupos representan patrones de hospitales de escenarios simulados, "
+            "no hospitales reales. Se calculan de forma retrospectiva; no usan "
+            "solicitudes futuras para decidir despachos."
         )
