@@ -16,14 +16,14 @@ from scenarios import SCENARIOS, build_scenario
 st.set_page_config(page_title="Bloodlink + IA", page_icon="🩸", layout="wide")
 
 st.title("Bloodlink + IA")
-st.caption("Avance 1 · Simulador de distribución logística de sangre")
+st.caption("Proyecto final · Simulador inteligente de distribución logística de sangre")
 
 st.markdown(
     """
 **Problema:** distribuir stock limitado de sangre entre hospitales con solicitudes de distinta prioridad,
 plazo, distancia y vencimiento.
 
-**Comparación:** **FIFO (base)** → **Agente de objetivos** → **Agente de utilidad**.
+**Comparación:** **FIFO (base)** → **Objetivos** → **Utilidad**; con **Agente + MLP** como extensión experimental.
 """
 )
 
