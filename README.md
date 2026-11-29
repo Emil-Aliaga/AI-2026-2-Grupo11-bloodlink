@@ -27,7 +27,7 @@ Resultados de referencia: semillas 2026–2055, 30 solicitudes por escenario y 3
 
 ## Parte 2 — Técnicas del Bloque 2 (versión experimental)
 - **Deep Learning / MLP de dos capas (64 y 32 neuronas):** estima el riesgo sintético de que FIFO no atienda una solicitud a tiempo. Se compara con un árbol de decisión; muestra F1, Recall, AUC y matriz de confusión. Datos de entrenamiento y prueba separados **por semilla**.
-- **K-Means:** agrupa perfiles de hospitales simulados por volumen solicitado, participación P1, plazo y distancia. Compara K=2, 3, 4 y 5 mediante Silhouette.
+- **K-Means:** agrupa perfiles de hospitales simulados por volumen solicitado, participación P1, plazo y distancia. Compara K=2, 3, 4 y 5 mediante Silhouette. Visualiza todos los perfiles en un plano PCA 2D con grupos coloreados y centroides, y destaca por separado los cinco hospitales del escenario actual. PCA solo es una proyección de visualización: K-Means sigue operando sobre cinco atributos estandarizados.
 - **Uso:** nueva pestaña «4 · Aprendizaje automático» → «Entrenar y evaluar modelos».
 - **Límite:** las técnicas son exploratorias, no alteran los agentes del Avance 1, no usan datos clínicos y no prueban mejoras logísticas reales. Pruebas: `python tests_learning.py`.
 
