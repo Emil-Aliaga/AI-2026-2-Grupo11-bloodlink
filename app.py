@@ -9,6 +9,7 @@ from learning import (
     FEATURES, generate_dataset, train_delay_models, train_hospital_clusters,
     request_feature_rows, cluster_current_hospitals,
 )
+from ml_dispatch import run_dispatch_evaluation
 from simulation import request_table, scenario_stock_table
 from scenarios import SCENARIOS, build_scenario
 
@@ -473,3 +474,78 @@ with tab4:
             "no hospitales reales. Se calculan de forma retrospectiva; no usan "
             "solicitudes futuras para decidir despachos."
         )
+
+        st.divider()
+        st.subheader("3. ¿Mejora la logística si el agente utiliza la MLP?")
+        st.caption(
+            "Cuarta estrategia experimental: respeta la prioridad P1/P2/P3 que entrega "
+            "el hospital, y dentro de ella atiende primero solicitudes con mayor "
+            "puntuación de riesgo MLP. Solo considera solicitudes ya recibidas y "
+            "bancos factibles. La red se entrenó con resultados FIFO, por lo que "
+            "NO es seguro que supere las estrategias existentes."
+        )
+        eval_runs = st.slider(
+            "Corridas nuevas para evaluar el despacho", 10, 60, 30, step=10,
+            key="ml_dispatch_runs",
+        )
+        config = (
+            profile, int(n_requests), float(p1_ratio),
+            tuple(sorted(weights.items())), int(trained["semillas"]), int(eval_runs)
+        )
+        if st.button("Comparar las cuatro estrategias", key="ml_dispatch_compare"):
+            with st.spinner("Evaluando las cuatro políticas con semillas 8000 en adelante..."):
+                try:
+                    result_summary, result_raw, result_differences = run_dispatch_evaluation(
+                        mlp,
+                        n_runs=int(eval_runs),
+                        base_seed=8000,
+                        n_requests=n_requests,
+                        p1_ratio=p1_ratio,
+                        profile=profile,
+                        weights=weights,
+                    )
+                    st.session_state["eval_ml_dispatch"] = {
+                        "summary": result_summary,
+                        "raw": result_raw,
+                        "differences": result_differences,
+                        "config": config,
+                    }
+                except Exception as exc:
+                    st.error(f"No se pudo evaluar la estrategia MLP: {exc}")
+
+        saved = st.session_state.get("eval_ml_dispatch")
+        if saved is not None and saved["config"] != config:
+            st.info("Los parámetros cambiaron: pulsa otra vez 'Comparar las cuatro estrategias'.")
+        elif saved is not None:
+            display = saved["summary"].rename(columns={
+                "p1_on_time_rate": "P1 a tiempo (%)",
+                "served_rate": "Atendidas (%)",
+                "wasted_units": "Desperdicio (u.)",
+                "total_distance_km": "Distancia (km)",
+                "avg_delivery_h": "Entrega promedio (h)",
+                "cpu_ms": "CPU (ms)",
+            })
+            st.dataframe(
+                display.drop(columns=["strategy"]),
+                use_container_width=True, hide_index=True,
+            )
+            st.bar_chart(
+                display.set_index("Técnica")[["P1 a tiempo (%)"]]
+            )
+            st.markdown("**Diferencias por escenario (puntos porcentuales de P1 a tiempo)**")
+            st.dataframe(saved["differences"], use_container_width=True, hide_index=True)
+            avg_diff = saved["differences"]["MLP − Objetivos (pp)"].mean()
+            st.metric("Diferencia media MLP frente a Objetivos", f"{avg_diff:+.2f} pp")
+            st.caption(
+                "Semillas 8000 en adelante, independientes de las 5000–5039 del "
+                "entrenamiento y validación. Un valor negativo significa que la "
+                "nueva estrategia fue peor. Los resultados son únicamente sintéticos "
+                "y no demuestran utilidad en una red sanitaria real."
+            )
+            st.download_button(
+                "Descargar comparación de cuatro políticas (CSV)",
+                data=saved["raw"].to_csv(index=False).encode("utf-8"),
+                file_name="bloodlink_comparacion_mlp.csv",
+                mime="text/csv",
+                key="ml_download_compare",
+            )
