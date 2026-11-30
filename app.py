@@ -614,9 +614,12 @@ with tab4:
             st.dataframe(saved["differences"], use_container_width=True, hide_index=True)
             avg_diff = saved["differences"]["MLP − Objetivos (pp)"].mean()
             st.metric("Diferencia media MLP frente a Objetivos", f"{avg_diff:+.2f} pp")
+            learning_seeds = classification["train_seed_set"] | classification["test_seed_set"]
+            dispatch_seeds = saved["raw"]["semilla"]
             st.caption(
-                "Semillas 8000 en adelante, independientes de las 5000–5039 del "
-                "entrenamiento y validación. Un valor negativo significa que la "
+                f"Semillas {int(dispatch_seeds.min())}–{int(dispatch_seeds.max())} de despacho, "
+                f"independientes de las {int(min(learning_seeds))}–{int(max(learning_seeds))} "
+                "utilizadas para entrenamiento y prueba. Un valor negativo significa que la "
                 "nueva estrategia fue peor. Los resultados son únicamente sintéticos "
                 "y no demuestran utilidad en una red sanitaria real."
             )
